@@ -58,19 +58,18 @@
             const panel = helpOf(button);
             if (!panel)
                 return;
-            if (event && event.stopPropagation)
-                event.stopPropagation();
             const open = panel.hidden;
             helpButtons().forEach(other => { if (other !== button) closeHelp(other, false); });
             panel.hidden = !open;
             button.setAttribute('aria-expanded', String(open));
         }));
+        // In capture, so a click outside closes the bubble even where another handler stops the event.
         document.addEventListener('click', event => {
             const target = event && event.target;
-            if (target && target.closest && target.closest('.mb-help'))
+            if (target && target.closest && target.closest('.mb-help, [data-mb-help]'))
                 return;
             helpButtons().forEach(button => closeHelp(button, false));
-        });
+        }, true);
         document.addEventListener('keydown', event => {
             if (event && event.key === 'Escape')
                 helpButtons().forEach(button => { if (button.getAttribute('aria-expanded') === 'true') closeHelp(button, true); });
