@@ -423,30 +423,53 @@ test('after an answer with text is queued, the next tap on the same option arms 
   }
 });
 
-test('the help is a speech bubble in the flow of the card: accent border, rounded corners, shadow, opaque background and a tip toward «?»', async () => {
+test('the help is the bubble of the approved review page: in the flow under the title, accent border, shadow, opaque, round «?» in the corner', async () => {
   const html = await render(doc([card({ help: 'Serve.' })]));
   const { document } = boot(html);
-  const opaque = colour => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(colour) || /^#[0-9a-f]{3}f$|^#[0-9a-f]{6}ff$/i.test(colour) || /^rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*(,\s*(1|1\.0+)\s*)?\)$/.test(colour);
+  const opaque = colour => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(colour) || /^rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*(,\s*(1|1\.0+)\s*)?\)$/.test(colour);
   const none = value => value === undefined || /^(none|0(px)?|transparent)$/.test(value.trim());
   const problems = css => {
     const look = computed(css, document.querySelector('.mb-help')), found = [];
-    if (/^(absolute|fixed)$/.test(look.position || '')) found.push('out of the flow: it would cover the text');
+    if (/^(absolute|fixed)$/.test(look.position || '')) found.push('over the card instead of under the title');
     if (none(look.border) && none(look['border-width'])) found.push('no border');
-    if (none(look['border-radius'])) found.push('square corners');
     if (none(look['box-shadow'])) found.push('no shadow');
     if (!opaque((look['background-color'] || look.background || '').trim())) found.push('background not opaque');
-    if (computed(css, document.querySelector('.mb-help-title')).display !== 'block') found.push('title not on its own line');
+    const toggle = computed(css, document.querySelector('.mb-help-toggle'));
+    if (toggle.position !== 'absolute') found.push('«?» not in the corner');
+    if (none(toggle['border-radius'])) found.push('«?» not round');
     return found;
   };
   assert.deepEqual(problems(styleOf(html)), []);
-  // A later rule that lifts the bubble out of the flow and drops its shadow is caught.
-  assert.deepEqual(problems(styleOf(html) + '.card .mb-help{position:absolute;box-shadow:none}'), ['out of the flow: it would cover the text', 'no shadow']);
-  // Once open, the tip points at the «?» of the card.
-  const button = document.querySelector('[data-mb-help]'), panel = document.getElementById('mb-help-a');
-  const props = {};
-  panel.style = { setProperty: (name, value) => { props[name] = value; } };
-  panel.getBoundingClientRect = () => ({ left: 100, right: 700, width: 600 });
-  button.getBoundingClientRect = () => ({ left: 600, right: 626, width: 26 });
-  button.click();
-  assert.equal(props['--mb-help-tip'], '81px', 'tip centre under the centre of «?»: 700 - 613 - 6');
+  assert.deepEqual(problems(styleOf(html) + '.card .mb-help{position:absolute;box-shadow:none}'), ['over the card instead of under the title', 'no shadow']);
+});
+
+test('one help open at a time; a click outside the bubble or Esc closes it, a click inside leaves it open', async () => {
+  const html = await render(doc([card({ help: 'Uno.' }), card({ id: 'b', help: 'Due.' })]));
+  const { document } = boot(html);
+  const [first, second] = document.querySelectorAll('[data-mb-help]');
+  const one = document.getElementById('mb-help-a'), two = document.getElementById('mb-help-b');
+  first.click();
+  assert.equal(one.hidden, false);
+  second.click();
+  assert.equal(one.hidden, true, 'opening the second closes the first');
+  assert.equal(two.hidden, false);
+  document.dispatch(two, 'click');
+  assert.equal(two.hidden, false, 'a click inside the bubble keeps it open');
+  document.dispatch(document.querySelector('h3'), 'click');
+  assert.equal(two.hidden, true, 'a click outside closes it');
+  second.click();
+  document.dispatch(document, 'keydown', { key: 'Enter' });
+  assert.equal(two.hidden, false);
+  document.dispatch(document, 'keydown', { key: 'Escape' });
+  assert.equal(two.hidden, true);
+  assert.equal(second.getAttribute('aria-expanded'), 'false');
+});
+
+test('the theme «revisione» is asked by name, never drawn, and brings the look of the approved review page', async () => {
+  const html = await render({ ...doc([card()]), theme: 'revisione' });
+  assert.match(html, /data-mb-family="revisione"/);
+  assert.match(html, /\[data-mb-family=revisione\]/, 'its rules come with the building blocks');
+  await assert.rejects(render({ ...doc([card()]), theme: 'nessuno' }), /expected B, F, E2, G2, D3, revisione/);
+  const { FAMILIES } = await import('../lib/document.mjs');
+  assert.equal(FAMILIES.includes('revisione'), false);
 });

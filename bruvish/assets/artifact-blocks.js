@@ -49,22 +49,32 @@
                 el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
             });
         }
-        // Help of a card: a click on «?» opens the panel in the flow of the card, another click closes it. Never on hover.
-        document.querySelectorAll('[data-mb-help]').forEach(button => button.addEventListener('click', () => {
-            const panel = document.getElementById(button.getAttribute('aria-controls'));
+        // Help of a card, as on the approved review page: a click on «?» opens the bubble under the title row (one at a
+        // time), another click, a click outside the bubble or Esc closes it. Never on hover.
+        const helpOf = button => document.getElementById(button.getAttribute('aria-controls'));
+        const closeHelp = (button, focus) => { const panel = helpOf(button); if (panel && !panel.hidden) { panel.hidden = true; button.setAttribute('aria-expanded', 'false'); if (focus && button.focus) button.focus(); } };
+        const helpButtons = () => document.querySelectorAll('[data-mb-help]');
+        helpButtons().forEach(button => button.addEventListener('click', event => {
+            const panel = helpOf(button);
             if (!panel)
                 return;
+            if (event && event.stopPropagation)
+                event.stopPropagation();
             const open = panel.hidden;
+            helpButtons().forEach(other => { if (other !== button) closeHelp(other, false); });
             panel.hidden = !open;
             button.setAttribute('aria-expanded', String(open));
-            // The tip of the bubble points at the «?», wherever the title row puts it.
-            if (open && panel.style && panel.getBoundingClientRect && button.getBoundingClientRect) {
-                const box = panel.getBoundingClientRect(), mark = button.getBoundingClientRect();
-                const right = box.right - (mark.left + mark.width / 2) - 6;
-                if (Number.isFinite(right) && right >= 0)
-                    panel.style.setProperty('--mb-help-tip', Math.round(right) + 'px');
-            }
         }));
+        document.addEventListener('click', event => {
+            const target = event && event.target;
+            if (target && target.closest && target.closest('.mb-help'))
+                return;
+            helpButtons().forEach(button => closeHelp(button, false));
+        });
+        document.addEventListener('keydown', event => {
+            if (event && event.key === 'Escape')
+                helpButtons().forEach(button => { if (button.getAttribute('aria-expanded') === 'true') closeHelp(button, true); });
+        });
         // Text in an answer: shown for the options listed in data-mb-for (always without it), also after the bridge restores
         // a draft without change events (mb:restored). When the form has a text,
         // the submit is handled here, before artifact.js: an option that asks for the text refuses an empty one, and the
