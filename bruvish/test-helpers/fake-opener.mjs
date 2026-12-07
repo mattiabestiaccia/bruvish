@@ -1,5 +1,5 @@
 // Preload (NODE_OPTIONS=--import=<this file>) for a test server. The server's opening runs as usual
-// up to the launch of the surface program (Chrome through /usr/bin/open, or app/open.mjs); that
+// up to the launch of the surface program (Chrome through /usr/bin/open, a browser tab through xdg-open, the web app launcher, or app/open.mjs); that
 // launch is appended to TEST_OPENED as one JSON line instead, so no app or browser ever opens.
 // TEST_OPEN_EXIT and TEST_OPEN_STDERR make the recorded launch fail.
 import childProcess from 'node:child_process';
@@ -9,7 +9,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { PassThrough } from 'node:stream';
 
 const original = childProcess.spawn;
-export const isSurfaceLaunch = (command, args) => command === '/usr/bin/open' ||
+export const isSurfaceLaunch = (command, args) => ['/usr/bin/open', 'xdg-open', 'omarchy-launch-webapp'].includes(command) ||
     (command === process.execPath && /app[\\/]open\.mjs$/.test(String(args?.[0] || '')));
 
 childProcess.spawn = function (command, args, ...rest) {

@@ -26,6 +26,8 @@ const runtimeAssets = {
   "mb-catalog-preferences.cjs": "app/preferences.cjs",
   "chrome-addon.js": "bruvish/assets/chrome-addon.js",
   "chrome-addon.css": "bruvish/assets/chrome-addon.css",
+  "mb-webapp.js": "bruvish/assets/webapp-client.js",
+  "mb-webapp.css": "bruvish/assets/webapp-client.css",
 };
 // The style guide is personal and untracked (bruvish/.gitignore): copied only when present locally.
 const optionalAssets = { "bruvish-design.md": "bruvish/DESIGN.md" };

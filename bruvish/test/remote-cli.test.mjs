@@ -30,7 +30,7 @@ test('public CLI emits a remote URL verified by the server, which opens the loca
     try {
         const port = await freePort(), state = path.join(dir, 'state'), config = path.join(dir, 'remote.json');
         const local = 'http://127.0.0.1:' + port, remote = 'https://fixture.test.ts.net:8443';
-        await writeFile(config, JSON.stringify({origin: remote, localPort: port, stateDirectory: state}));
+        await writeFile(config, JSON.stringify({origin: remote, localPort: port, stateDirectory: state, owner: 'owner@example.com'}));
         const env = runtimeEnvironment({...process.env, ...isolatedEnvironment(dir), LAVISH_MB_REMOTE_CONFIG: config,
             LAVISH_AXI_PORT: String(port), LAVISH_AXI_STATE_DIR: state, LAVISH_AXI_TELEMETRY: 'off'});
         // Replace only the remote transport boundary of the server, which verifies the phone link now.
@@ -39,7 +39,7 @@ test('public CLI emits a remote URL verified by the server, which opens the loca
         const transport = path.join(dir, 'proxy-transport.mjs'), offline = path.join(dir, 'offline');
         await writeFile(transport, `import {existsSync} from 'node:fs'; const original = globalThis.fetch; globalThis.fetch = (url, options={}) => {
             if (String(url).startsWith(${JSON.stringify(remote)})) return existsSync(${JSON.stringify(offline)}) ? Promise.reject(new Error('Fixture proxy offline')) : original(${JSON.stringify(local)} + String(url).slice(${remote.length}), {
-                ...options, headers: {...options.headers, host: 'fixture.test.ts.net:8443', 'x-forwarded-host': 'fixture.test.ts.net:8443', 'x-forwarded-proto': 'https'}
+                ...options, headers: {...options.headers, host: 'fixture.test.ts.net:8443', 'x-forwarded-host': 'fixture.test.ts.net:8443', 'x-forwarded-proto': 'https', 'tailscale-user-login': 'owner@example.com'}
             }); return original(url, options);
         };`);
         const opened = path.join(dir, 'opened.jsonl');
@@ -79,7 +79,7 @@ test('public CLI emits a remote URL verified by the server, which opens the loca
 
         const key = new URL(localUrl).pathname.split('/').pop();
         const headers = {host: 'fixture.test.ts.net:8443', 'x-forwarded-host': 'fixture.test.ts.net:8443',
-            'x-forwarded-proto': 'https', origin: remote, 'content-type': 'application/json'};
+            'x-forwarded-proto': 'https', 'tailscale-user-login': 'owner@example.com', origin: remote, 'content-type': 'application/json'};
         const promptBody = JSON.stringify({prompts: [{prompt: 'Fixture phone feedback', text: 'Fixture phone feedback', tag: 'test'}]});
         const rejected = await fetch(local + '/api/' + key + '/prompts', {method: 'POST', headers: {...headers, origin: 'https://foreign.test'}, body: promptBody});
         assert.equal(rejected.status, 403, 'foreign Origin must stay rejected behind the proxy');

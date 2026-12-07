@@ -108,7 +108,8 @@ test('the control routes refuse web pages, proxied requests and other hosts', as
         ]) {
             const open = await postOpen(r.base, { session: KEY }, headers);
             assert.equal(open.status, 403, JSON.stringify(headers));
-            assert.equal(open.json.code, 'FORBIDDEN_CALLER');
+            // A proxied request meets the device guard first (access.mjs); either refusal is a refusal.
+            assert.match(open.json.code, /^FORBIDDEN_(?:CALLER|DEVICE)$/);
             const remote = await raw(r.base, 'GET', '/mb/remote?session=' + KEY, { headers });
             assert.equal(remote.status, 403, JSON.stringify(headers));
         }
@@ -225,11 +226,13 @@ test('open, the bare form and remote work from a sandboxed CLI; the server alone
         assert.match(first.stdout, /opening:\s+status: opened/);
         assert.match(first.stdout, /remote:\s+status: unavailable/, 'without remote configuration the phone link is unavailable');
         assert(first.stdout.indexOf('Bruvish presentation') < first.stdout.indexOf('Do not respond to the user just yet'), first.stdout);
-        assert.deepEqual(await launches(), [{ command: '/usr/bin/open', args: ['-a', 'Google Chrome', url] }]);
+        // The browser surface of the platform the server runs on (opening.mjs).
+        const browser = process.platform === 'darwin' ? { command: '/usr/bin/open', args: ['-a', 'Google Chrome', url] } : { command: 'xdg-open', args: [url] };
+        assert.deepEqual(await launches(), [browser]);
 
         const bare = await run(process.execPath, [sourceCli, file], { env: cliEnv });
         assert.match(bare.stdout, /opening:\s+status: opened/);
-        assert.equal((await launches())[1].args[2], url.replace('?no-gate=1', ''));
+        assert.equal((await launches())[1].args.at(-1), url.replace('?no-gate=1', ''));
 
         // The server reads its own configuration at each request.
         await writeFile(path.join(dir, 'opening.json'), JSON.stringify({ surface: 'app' }));

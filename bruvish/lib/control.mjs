@@ -100,6 +100,7 @@ export function remoteBlock(remote) {
  * @param {any} app
  * @param {{ store: { findByKey: (key: string) => Promise<any> }, identity: string, env?: NodeJS.ProcessEnv,
  *   open?: typeof openSurface, verify?: typeof verifyRemoteUrl, limits?: typeof DEFAULT_LIMITS, now?: () => number,
+ *   webapp?: ReturnType<typeof import("./webapp.mjs").createWebappChannel>,
  *   metadata?: { normalize: (input: unknown) => unknown, record: (key: string, input: unknown) => Promise<boolean> } }} options
  */
 export function registerControlRoutes(
@@ -113,6 +114,7 @@ export function registerControlRoutes(
     limits = DEFAULT_LIMITS,
     now,
     metadata,
+    webapp,
   },
 ) {
   const limiters = {
@@ -170,7 +172,7 @@ export function registerControlRoutes(
         refuse(res, 403, "NOT_HTML", "The session does not name an HTML artifact.");
         return;
       }
-      const opening = await open(reviewUrl(session, key, noGate), session.file, { env });
+      const opening = await open(reviewUrl(session, key, noGate), session.file, { env, webapp });
       res.json({ session: key, opening });
     } catch (error) {
       next(error);

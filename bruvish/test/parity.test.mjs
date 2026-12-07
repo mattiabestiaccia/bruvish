@@ -22,7 +22,7 @@ test('the build is the upstream build plus the delta, byte for byte', { skip: bu
     for (const [output, upstream] of [['chrome-client.js', 'src/chrome-client.js'], ['chrome.css', 'src/chrome.css']]) {
         assert.deepEqual(await read('dist/' + output), await read(upstream), output + ' stays the upstream file');
     }
-    for (const [output, source] of [['mb-artifact.js', 'bruvish/assets/bridge.js'], ['mb-catalog.css', 'bruvish/assets/catalog.css'], ['mb-catalog.js', 'bruvish/assets/catalog.js'], ['mb-catalog-fonts.css', 'bruvish/assets/fonts.css'], ['mb-catalog.cjs', 'app/catalog.cjs'], ['chrome-addon.js', 'bruvish/assets/chrome-addon.js'], ['chrome-addon.css', 'bruvish/assets/chrome-addon.css']]) {
+    for (const [output, source] of [['mb-artifact.js', 'bruvish/assets/bridge.js'], ['mb-catalog.css', 'bruvish/assets/catalog.css'], ['mb-catalog.js', 'bruvish/assets/catalog.js'], ['mb-catalog-fonts.css', 'bruvish/assets/fonts.css'], ['mb-catalog.cjs', 'app/catalog.cjs'], ['chrome-addon.js', 'bruvish/assets/chrome-addon.js'], ['chrome-addon.css', 'bruvish/assets/chrome-addon.css'], ['mb-webapp.js', 'bruvish/assets/webapp-client.js'], ['mb-webapp.css', 'bruvish/assets/webapp-client.css']]) {
         assert.deepEqual(await read('dist/' + output), await read(source), output);
     }
     const manifest = JSON.parse(await read('dist/bruvish-manifest.json'));
@@ -84,9 +84,9 @@ test('the interface addon is served only in the Bruvish runtime, from source and
             for (const bruvish of [false, true]) {
                 const server = await serve(entry, directory, `${layout}-${bruvish}`, { bruvish });
                 servers.push(server);
-                for (const [url, upstream, addon] of [['/chrome-client.js', 'src/chrome-client.js', 'bruvish/assets/chrome-addon.js'], ['/chrome.css', 'src/chrome.css', 'bruvish/assets/chrome-addon.css']]) {
+                for (const [url, upstream, addon] of [['/chrome-client.js', 'src/chrome-client.js', ['bruvish/assets/chrome-addon.js', 'bruvish/assets/webapp-client.js']], ['/chrome.css', 'src/chrome.css', ['bruvish/assets/chrome-addon.css', 'bruvish/assets/webapp-client.css']]]) {
                     const served = Buffer.from(await (await fetch(server.base + url)).arrayBuffer());
-                    const expected = bruvish ? Buffer.concat([await read(upstream), Buffer.from('\n'), await read(addon)]) : await read(upstream);
+                    const expected = bruvish ? Buffer.concat([await read(upstream), Buffer.from('\n'), await read(addon[0]), Buffer.from('\n'), await read(addon[1])]) : await read(upstream);
                     assert.deepEqual(served, expected, `${layout} ${url} with LAVISH_BRUVISH ${bruvish ? 'on' : 'off'}`);
                 }
                 assert.equal((await fetch(server.base + '/mb-info')).ok, bruvish, `${layout} /mb-info only in the runtime`);

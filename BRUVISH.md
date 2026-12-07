@@ -124,6 +124,20 @@ Tutto questo vale dalla sandbox solo se il server gira fuori da essa: avviato da
 
 Se il server non risponde o non ha queste route (un server ufficiale o di un'altra build), il comando lo dice e si ferma: niente ripiego che apra o verifichi da sé. Un'apertura fallita lascia la sessione valida, riporta `opening.status: failed` con il motivo ed esce con 1.
 
+### Web app di Omarchy (Linux)
+
+Decisione di Mattia del 7 dicembre 2026 (vibe `lavish-web-locale`): su Linux Bruvish non ha un'app dedicata; le pagine si aprono in una web app di Omarchy, cioè una finestra `--app` del browser Chromium predefinito.
+
+- **Superficie `webapp`** (`opening.json`: `{"surface": "webapp"}`). Se la finestra è già aperta e in ascolto, il server le dice di mostrare la pagina nuova (`GET /mb/webapp/events`, eventi del server) e la porta in primo piano con `hyprctl`. Altrimenti la lancia con `omarchy-launch-webapp` sul catalogo (`/?surface=webapp&open=<chiave>`), che passa subito alla pagina; così la classe della finestra resta una sola, `chrome-127.0.0.1__-Default`. Il lanciatore si cambia con `LAVISH_MB_WEBAPP_LAUNCHER` nell'ambiente del server. Codice: `bruvish/lib/webapp.mjs`, `bruvish/assets/webapp-client.js`.
+- **Solo questa macchina.** Ascolto e trasparenza accettano soltanto pagine servite su loopback a un client di loopback, senza intestazioni di proxy: il telefono non viene mai spostato.
+- **Trasparenza.** La regola di Hyprland della configurazione personale rende la finestra trasparente (opacità circa 0,9 con sfocatura). L'interruttore nella barra, e nella testata del catalogo, la rende opaca o di nuovo trasparente (`POST /mb/webapp/appearance`); tocca solo la finestra attiva, e solo se è la web app. La scelta resta nel browser.
+- **Chrome normale.** Su Linux la superficie `chrome` apre una scheda del browser predefinito con `xdg-open`; sul Mac resta `open -a "Google Chrome"`.
+- **Indice.** Le pagine di revisione PR (`data-mb-family="revisione"`) non compaiono nel catalogo: si aprono dal pannello Revisioni di brudr.
+
+### Accesso dagli altri dispositivi
+
+Gli altri dispositivi passano dal proxy HTTPS di Tailscale, che si collega da loopback e aggiunge l'identità di chi chiede. `bruvish/lib/access.mjs` lascia passare una richiesta col proxy solo se `Tailscale-User-Login` è il proprietario scritto in `remote.json` (`"owner": "<login>"`); un dispositivo con tag, che non ha login, resta fuori. Senza proprietario configurato nessuna richiesta col proxy passa, tranne sul Mac, che conserva il comportamento di prima finché la sua configurazione non lo nomina. Dagli altri dispositivi si legge, si risponde, si scrive nella conversazione e si chiude la sessione; creare o interrogare sessioni da riga di comando, rispondere come agente, pubblicare e fermare il server restano a questa macchina.
+
 ### Metadati dell’ultimo lavoro
 
 Dopo aver creato o modificato davvero un artefatto, l’agente registra l’ultimo lavoro sulla review già registrata. Usa l’URL locale restituito da `lavish-axi open`, un orario UTC ISO 8601 e l’ID della **sessione agente** (non la chiave della review Lavish):

@@ -23,6 +23,8 @@ export const RUNTIME_ASSETS = Object.freeze({
   "mb-catalog-preferences.cjs": "app/preferences.cjs",
   "chrome-addon.js": "bruvish/assets/chrome-addon.js",
   "chrome-addon.css": "bruvish/assets/chrome-addon.css",
+  "mb-webapp.js": "bruvish/assets/webapp-client.js",
+  "mb-webapp.css": "bruvish/assets/webapp-client.css",
   "bruvish-design.md": "bruvish/DESIGN.md",
 });
 

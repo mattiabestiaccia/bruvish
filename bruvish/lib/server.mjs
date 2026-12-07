@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { open, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import os from "node:os";
@@ -9,23 +9,29 @@ import { assetUrl, readAsset } from "./assets.mjs";
 import { registerControlRoutes } from "./control.mjs";
 import { isBruvishRuntime } from "./env.mjs";
 import { runtimeIdentity } from "./identity.mjs";
+import { registerAccessGuard } from "./access.mjs";
+import { createWebappChannel, registerWebappRoutes } from "./webapp.mjs";
 
 export const ARTIFACT_SCRIPT = '<script src="/mb-artifact.js"></script>';
 
+// connect-src: the web app window listens for the reviews to show and sets its own transparency.
 const CATALOG_CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self' data:; base-uri 'none'; frame-ancestors 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'";
 const CATALOG_UNAVAILABLE =
   '<!doctype html><html lang="it"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lavish</title><h1>Catalogo non disponibile</h1><p>Non è stato possibile leggere il catalogo. Nessun dato è stato modificato. Riprova fra poco.</p></html>';
 // The interface addon follows the upstream chrome file after a newline, as in the former overlay's
 // derived files, so the served bytes stay comparable with them.
+/** @type {Array<[string, string, string[]]>} */
 const CHROME_ADDONS = [
-  ["chrome-client.js", "application/javascript", "chrome-addon.js"],
-  ["chrome.css", "text/css", "chrome-addon.css"],
+  ["chrome-client.js", "application/javascript", ["chrome-addon.js", "mb-webapp.js"]],
+  ["chrome.css", "text/css", ["chrome-addon.css", "mb-webapp.css"]],
 ];
 const CATALOG_ASSETS = [
   ["mb-catalog.css", "text/css"],
   ["mb-catalog-fonts.css", "text/css"],
   ["mb-catalog.js", "application/javascript"],
+  ["mb-webapp.js", "application/javascript"],
+  ["mb-webapp.css", "text/css"],
 ];
 
 // The catalog reader is CommonJS because the Electron app requires it too. Bundled ESM cannot
@@ -39,6 +45,11 @@ function loadCatalog() {
 // before the upstream chrome routes: `chromeAssets` names the upstream files this server serves.
 // `store` is the upstream session store, read by the server-side opening routes (control.mjs);
 // `control` lets tests replace the opening and the remote check.
+/**
+ * @param {any} app
+ * @param {{ stateFile: string, version: string, chromeAssets: Record<string, any>, store: any,
+ *   env?: NodeJS.ProcessEnv, control?: Record<string, any> }} options
+ */
 export function registerBruvishRoutes(
   app,
   { stateFile, version, chromeAssets, store, env = process.env, control = {} },
@@ -46,10 +57,15 @@ export function registerBruvishRoutes(
   if (!isBruvishRuntime(env)) return;
   const identity = runtimeIdentity();
   const stateDirectory = path.dirname(stateFile);
+  // First of all: requests from other devices pass only with the owner's identity (access.mjs).
+  registerAccessGuard(app, { env });
+  const webapp = control.webapp || createWebappChannel();
+  registerWebappRoutes(app, { channel: webapp, run: control.run });
   registerControlRoutes(app, {
     store,
     identity,
     env,
+    webapp,
     metadata: {
       normalize: (input) => loadCatalog().normalizeMetadata(input),
       record: (key, input) => loadCatalog().recordMetadata(stateDirectory, key, input),
@@ -59,7 +75,8 @@ export function registerBruvishRoutes(
   for (const [name, type, addon] of CHROME_ADDONS) {
     app.get(`/${name}`, async (_req, res, next) => {
       try {
-        res.type(type).send(`${await readFile(chromeAssets[name], "utf8")}\n${await readAsset(addon)}`);
+        const parts = await Promise.all(addon.map((asset) => readAsset(asset)));
+        res.type(type).send(`${await readFile(chromeAssets[name], "utf8")}\n${parts.join("\n")}`);
       } catch (error) {
         next(error);
       }
@@ -85,7 +102,8 @@ export function registerBruvishRoutes(
       try {
         organization = new Preferences(root).snapshot();
       } catch {}
-      const html = renderCatalog(await loadCatalog().listReviews(stateDirectory), organization);
+      const reviews = await withoutPullRequestReviews(await loadCatalog().listReviews(stateDirectory));
+      const html = renderCatalog(reviews, organization);
       res.setHeader("x-lavish-catalog", "1");
       res.type("html").send(html);
     } catch {
@@ -102,6 +120,28 @@ export function registerBruvishRoutes(
       }
     });
   }
+}
+
+// Pull request review pages (theme «revisione», written by pr-revisione-ai) are opened from the
+// Reviews panel of brudr, never from the index (Mattia, 7 December 2026). The theme is on the root
+// element, at the start of the file.
+const REVIEW_FAMILY = /<html\b[^>]*\bdata-mb-family="revisione"/i;
+async function isPullRequestReview(file) {
+  let handle;
+  try {
+    handle = await open(file, "r");
+    const { buffer, bytesRead } = await handle.read({ buffer: Buffer.alloc(2048), position: 0 });
+    return REVIEW_FAMILY.test(buffer.subarray(0, bytesRead).toString("utf8"));
+  } catch {
+    return false;
+  } finally {
+    await handle?.close();
+  }
+}
+
+export async function withoutPullRequestReviews(reviews) {
+  const flags = await Promise.all(reviews.map((row) => (row.available ? isPullRequestReview(row.file) : false)));
+  return reviews.filter((_row, index) => !flags[index]);
 }
 
 // Same body lookup as upstream src/html-transform.js (not exported there).

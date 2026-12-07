@@ -5,7 +5,8 @@ import os from 'node:os';
 const expandHome = value => value.startsWith('~/') ? path.join(os.homedir(), value.slice(2)) : value;
 
 // The tailnet host is personal configuration: it lives in ~/.config/lavish-mb/remote.json
-// (or LAVISH_MB_REMOTE_CONFIG), never in this repository.
+// (or LAVISH_MB_REMOTE_CONFIG), never in this repository. `owner`, optional, is the Tailscale login
+// allowed to use the server from other devices (access.mjs).
 // Invalid/missing configuration disables remote links without breaking local use.
 export function remoteConfigPath(env) {
     return env.LAVISH_MB_REMOTE_CONFIG || path.join(os.homedir(), '.config/lavish-mb/remote.json');
@@ -22,11 +23,14 @@ export function remoteSettings(env) {
         if (!Number.isInteger(input.localPort) || input.localPort < 1 || input.localPort > 65535 ||
             typeof input.stateDirectory !== 'string' || !path.isAbsolute(expandHome(input.stateDirectory)))
             throw new Error('expected a local TCP port and an absolute or home-relative state directory');
+        if (input.owner !== undefined && (typeof input.owner !== 'string' || !/^[^\s@]+@[^\s@]+$/.test(input.owner)))
+            throw new Error('expected the owner as a Tailscale login');
         const stateDirectory = path.resolve(expandHome(input.stateDirectory));
         if (String(input.localPort) !== String(env.LAVISH_AXI_PORT) || path.resolve(env.LAVISH_AXI_STATE_DIR) !== stateDirectory)
             return { status: 'unavailable', reason: 'This port/state override is not the configured remote service.' };
         return { status: 'configured', origin: origin.origin, hostname: origin.hostname,
-            localOrigin: `http://127.0.0.1:${input.localPort}`, stateDirectory };
+            localOrigin: `http://127.0.0.1:${input.localPort}`, stateDirectory,
+            owner: typeof input.owner === 'string' ? input.owner : null };
     } catch {
         return { status: 'unavailable', reason: 'Remote configuration is missing or invalid; inspect the configured remote.json.' };
     }
